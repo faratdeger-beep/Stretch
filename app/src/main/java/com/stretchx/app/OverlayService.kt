@@ -26,6 +26,7 @@ class OverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private var overlayView: View? = null
     private var multiplier = 1.47f
+    private var targetDpi = 320
 
     // POCO X7 Pro yatay referans değerleri
     private val baseHeight = 1220
@@ -54,7 +55,7 @@ class OverlayService : Service() {
     private fun buildNotification(): Notification {
         return Notification.Builder(this, "stretchx_overlay_channel")
             .setContentTitle("StretchX Aktif")
-            .setContentText("Yüzen çözünürlük kontrolü açık.")
+            .setContentText("Yüzen çözünürlük ve DPI kontrolü açık.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .build()
     }
@@ -74,7 +75,7 @@ class OverlayService : Service() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#D9121318"))
+            setBackgroundColor(Color.parseColor("#E6121318"))
             setPadding(24, 18, 24, 18)
         }
 
@@ -113,18 +114,40 @@ class OverlayService : Service() {
             })
         }
 
+        val dpiText = TextView(this).apply {
+            text = "DPI: $targetDpi"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setPadding(0, 10, 0, 0)
+        }
+
+        val dpiSeekBar = SeekBar(this).apply {
+            max = 240 // 200 -> 440 DPI
+            progress = targetDpi - 200
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                    targetDpi = 200 + progress
+                    dpiText.text = "DPI: $targetDpi"
+                }
+
+                override fun onStartTrackingTouch(sb: SeekBar?) = Unit
+                override fun onStopTrackingTouch(sb: SeekBar?) = Unit
+            })
+        }
+
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 10, 0, 0)
         }
 
         val btnApply = Button(this).apply {
             text = "APPLY"
             setOnClickListener {
                 val targetWidth = (baseWidth / multiplier).toInt()
-                val result = runShellCommand("wm size ${baseHeight}x${targetWidth}")
+                val result = runShellCommand("wm size ${baseHeight}x${targetWidth} && wm density $targetDpi")
                 Toast.makeText(
                     this@OverlayService,
-                    if (result.startsWith("HATA:")) result else "Uygulandı: ${baseHeight}x${targetWidth}",
+                    if (result.startsWith("HATA:")) result else "Uygulandı: ${baseHeight}x${targetWidth} | DPI $targetDpi",
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -133,10 +156,10 @@ class OverlayService : Service() {
         val btnReset = Button(this).apply {
             text = "RESET"
             setOnClickListener {
-                val result = runShellCommand("wm size reset")
+                val result = runShellCommand("wm size reset && wm density reset")
                 Toast.makeText(
                     this@OverlayService,
-                    if (result.startsWith("HATA:")) result else "Varsayılana döndü",
+                    if (result.startsWith("HATA:")) result else "Varsayılana döndü (Size + DPI)",
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -146,6 +169,8 @@ class OverlayService : Service() {
         actions.addView(btnReset)
         panel.addView(ratioText)
         panel.addView(seekBar)
+        panel.addView(dpiText)
+        panel.addView(dpiSeekBar)
         panel.addView(actions)
         root.addView(toggle)
         root.addView(panel)
